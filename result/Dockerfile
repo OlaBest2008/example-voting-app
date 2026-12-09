@@ -1,17 +1,17 @@
-FROM node:18-alpine AS base
-RUN apk add --no-cache curl tini
+FROM node:20.18.1-alpine3.20
+
 WORKDIR /usr/local/app
-RUN npm install -g nodemon
-COPY package*.json ./
-RUN npm ci && npm cache clean --force
 
-FROM base AS dev
-ENV NODE_ENV=development
-CMD ["nodemon", "server.js"]
+ENV NODE_ENV=production
+ENV PORT=8080
 
-FROM base AS final
-COPY . .
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-USER appuser
-EXPOSE 80
+COPY --chown=node:node package*.json ./
+RUN npm ci --only=production && npm cache clean --force
+
+COPY --chown=node:node . .
+
+USER node
+
+EXPOSE 8080
+
 CMD ["node", "server.js"]

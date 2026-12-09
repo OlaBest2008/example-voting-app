@@ -1,17 +1,17 @@
-FROM python:3.11-alpine AS base
-RUN apk add --no-cache curl
+FROM python:3.11.11-slim-bookworm
+
 WORKDIR /usr/local/app
-COPY requirements.txt ./requirements.txt
+
+RUN groupadd -g 10001 appgroup && \
+    useradd -u 10001 -g appgroup -s /sbin/nologin -M appuser
+
+COPY --chown=10001:10001 requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-FROM base AS dev
-RUN pip install watchdog
-ENV FLASK_ENV=development
-CMD ["python", "app.py"]
+COPY --chown=10001:10001 . .
 
-FROM base AS final
-COPY . .
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-USER appuser
-EXPOSE 80
-CMD ["gunicorn", "app:app", "-b", "0.0.0.0:80", "--log-file", "-", "--access-logfile", "-", "--workers", "4", "--keep-alive", "0"]
+USER 10001:10001
+
+EXPOSE 8080
+
+CMD ["gunicorn", "app:app", "-b", "0.0.0.0:8080", "--log-file", "-", "--access-logfile", "-", "--workers", "4", "--keep-alive", "0"]
