@@ -1,0 +1,44 @@
+vote:
+  replicaCount: 1
+  image:
+    repository: ghcr.io/olabest2008/voting-vote
+    tag: latest
+    pullPolicy: Always
+  service:
+    type: LoadBalancer
+    port: 80
+    targetPort: 8080
+
+result:
+  replicaCount: 1
+  image:
+    repository: ghcr.io/olabest2008/voting-result
+    tag: latest
+    pullPolicy: Always
+  service:
+    type: LoadBalancer
+    port: 80
+    targetPort: 8080
+
+worker:
+  replicaCount: 1
+  image:
+    repository: ghcr.io/olabest2008/voting-worker
+    tag: latest
+    pullPolicy: Always
+
+redis:
+  image:
+    repository: redis
+    tag: 7.4-alpine
+  port: 6379
+
+db:
+  image:
+    repository: postgres
+    tag: 15.10-alpine
+  port: 5432
+  auth:
+    user: postgres
+    password: postgres
+    database: postgres
