@@ -1,65 +1,34 @@
-# Example Voting App
+# Example Voting App - AKS Deployment
 
-A simple distributed application running across multiple Docker containers.
+This repository contains my Capstone 1 deployment of the 5-service voting application (`vote`, `result`, `worker`, `redis`, and `db`) on Azure Kubernetes Service (AKS). I hardened the container images, set up a GitHub Actions pipeline with Trivy scanning, packaged everything into one Helm chart, and provisioned the cluster with Terraform.
 
-## Getting started
+## Services
 
-Download [Docker Desktop](https://www.docker.com/products/docker-desktop) for Mac or Windows. [Docker Compose](https://docs.docker.com/compose) will be automatically installed. On Linux, make sure you have the latest version of [Compose](https://docs.docker.com/compose/install/).
+- `vote`: Python/Flask frontend exposed via LoadBalancer (port 80 to 8080)
+- `result`: Node.js/Express frontend showing live vote counts via LoadBalancer (port 80 to 8080)
+- `worker`: .NET background service that pulls votes from Redis and writes them to Postgres
+- `redis`: Redis 7.4 Alpine queue for incoming votes (port 6379)
+- `db`: PostgreSQL 15.10 Alpine database for storing vote records (port 5432)
 
-This solution uses Python, Node.js, .NET, with Redis for messaging and Postgres for storage.
+## What I Built
 
-Run in this directory to build and run the app:
+- Container hardening: Pinned base image versions, added `.dockerignore` files, switched containers to run as non-root users, and moved the web apps off privileged ports to 8080.
+- CI/CD (`.github/workflows/ci-cd.yml`): Builds the images on push, runs Trivy vulnerability scans, and publishes them to GitHub Container Registry under `ghcr.io/olabest2008/`.
+- Helm chart (`helm/voting-app/`): Combined all 5 deployments, services, and `db-secret` into a single chart controlled from `values.yaml`.
+- Terraform (`terraform-aks/main.tf`): Provisions a 2-node AKS cluster on the free tier in an allowed Azure for Students region using the `azurerm` provider (`~> 4.0`).
 
-```shell
-docker compose up
-```
+## Notes & Fixes
 
-The `vote` app will be running at [http://localhost:8080](http://localhost:8080), and the `results` will be at [http://localhost:8081](http://localhost:8081).
+- The worker binary was compiled for .NET 7 while the runtime image uses .NET 8, so I set `DOTNET_ROLL_FORWARD=Major` on the worker deployment so it runs without crashing.
+- Make sure the GHCR packages (`voting-vote`, `voting-result`, `voting-worker`) are set to Public before deploying to AKS, or add an `imagePullSecret`.
 
-Alternately, if you want to run it on a [Docker Swarm](https://docs.docker.com/engine/swarm/), first make sure you have a swarm. If you don't, run:
+## How to Deploy
 
-```shell
-docker swarm init
-```
+Provision the cluster with Terraform and pull the credentials:
 
-Once you have your swarm, in this directory run:
-
-```shell
-docker stack deploy --compose-file docker-stack.yml vote
-```
-
-## Run the app in Kubernetes
-
-The folder k8s-specifications contains the YAML specifications of the Voting App's services.
-
-Run the following command to create the deployments and services. Note it will create these resources in your current namespace (`default` if you haven't changed it.)
-
-```shell
-kubectl create -f k8s-specifications/
-```
-
-The `vote` web app is then available on port 31000 on each host of the cluster, the `result` web app is available on port 31001.
-
-To remove them, run:
-
-```shell
-kubectl delete -f k8s-specifications/
-```
-
-## Architecture
-
-![Architecture diagram](architecture.excalidraw.png)
-
-* A front-end web app in [Python](/vote) which lets you vote between two options
-* A [Redis](https://hub.docker.com/_/redis/) which collects new votes
-* A [.NET](/worker/) worker which consumes votes and stores them in…
-* A [Postgres](https://hub.docker.com/_/postgres/) database backed by a Docker volume
-* A [Node.js](/result) web app which shows the results of the voting in real time
-
-## Notes
-
-The voting application only accepts one vote per client browser. It does not register additional votes if a vote has already been submitted from a client.
-
-This isn't an example of a properly architected perfectly designed distributed app... it's just a simple
-example of the various types of pieces and languages you might see (queues, persistent data, etc), and how to
-deal with them in Docker at a basic level.
+```bash
+cd terraform-aks
+terraform init
+terraform apply -auto-approve
+az aks get-credentials --resource-group voting-app-rg --name voting-app-aks --overwrite-existing
+kubectl get nodes
